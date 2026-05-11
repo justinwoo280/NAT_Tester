@@ -45,15 +45,11 @@ func runProbeAgainst(t *testing.T, fake *testutil.FakeSTUN) *result.Report {
 
 // FullCone-like behavior: passthrough mapping (EIM) + accept all CHANGE-REQUEST.
 func TestRegression_Classic_FullCone(t *testing.T) {
-	fake, cleanup, err := testutil.StartFakeSTUN(testutil.FakeSTUNOptions{
+	fake := testutil.MustStartFakeSTUN(t, testutil.FakeSTUNOptions{
 		EmitOtherAddress:    true,
 		AcceptChangeRequest: true,
 		MappingMode:         "passthrough",
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cleanup()
 	rep := runProbeAgainst(t, fake)
 	if rep.Classic.NATType != result.ClassicFullCone &&
 		rep.Classic.NATType != result.ClassicOpenInternet {
@@ -66,15 +62,11 @@ func TestRegression_Classic_FullCone(t *testing.T) {
 
 // PortRestrictedCone: refuses CHANGE-REQUEST entirely, plus EIM mapping.
 func TestRegression_Classic_PortRestrictedCone(t *testing.T) {
-	fake, cleanup, err := testutil.StartFakeSTUN(testutil.FakeSTUNOptions{
+	fake := testutil.MustStartFakeSTUN(t, testutil.FakeSTUNOptions{
 		EmitOtherAddress:    true,
 		AcceptChangeRequest: false, // drops T2 and T3
 		MappingMode:         "EIM", // mapping not equal to local -> looks NATted
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cleanup()
 	rep := runProbeAgainst(t, fake)
 	if rep.Classic.NATType != result.ClassicPortRestrictedCone {
 		t.Errorf("classic=%s want PortRestrictedCone (notes=%q)",
@@ -97,25 +89,16 @@ func TestRegression_Classic_RestrictedCone_Skipped(t *testing.T) {
 // Symmetric: per-destination mapping (APDM) -> probe sees mapping change
 // when contacting a second server.
 func TestRegression_Classic_Symmetric(t *testing.T) {
-	primary, cleanup1, err := testutil.StartFakeSTUN(testutil.FakeSTUNOptions{
+	primary := testutil.MustStartFakeSTUN(t, testutil.FakeSTUNOptions{
 		EmitOtherAddress:    true,
 		AcceptChangeRequest: true,
 		MappingMode:         "APDM",
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cleanup1()
-	secondary, cleanup2, err := testutil.StartFakeSTUN(testutil.FakeSTUNOptions{
+	secondary := testutil.MustStartFakeSTUN(t, testutil.FakeSTUNOptions{
 		EmitOtherAddress:    true,
 		AcceptChangeRequest: true,
 		MappingMode:         "APDM",
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cleanup2()
-
 	cfg := probe.DefaultConfig()
 	cfg.PacketTimeout = 200 * time.Millisecond
 	cfg.Retries = 2
@@ -139,15 +122,11 @@ func TestRegression_Classic_Symmetric(t *testing.T) {
 
 // UDPBlocked: fake drops everything.
 func TestRegression_Classic_UDPBlocked(t *testing.T) {
-	fake, cleanup, err := testutil.StartFakeSTUN(testutil.FakeSTUNOptions{
+	fake := testutil.MustStartFakeSTUN(t, testutil.FakeSTUNOptions{
 		EmitOtherAddress:    true,
 		AcceptChangeRequest: true,
 		DropAll:             true,
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cleanup()
 	rep := runProbeAgainst(t, fake)
 	if rep.Classic.NATType != result.ClassicUDPBlocked {
 		t.Errorf("classic=%s want UDPBlocked", rep.Classic.NATType)
@@ -157,15 +136,11 @@ func TestRegression_Classic_UDPBlocked(t *testing.T) {
 // ---------- Behavior (RFC 4787) regression cases ----------
 
 func TestRegression_Behavior_EIM_EIF_Hairpin(t *testing.T) {
-	fake, cleanup, err := testutil.StartFakeSTUN(testutil.FakeSTUNOptions{
+	fake := testutil.MustStartFakeSTUN(t, testutil.FakeSTUNOptions{
 		EmitOtherAddress:    true,
 		AcceptChangeRequest: true,
 		MappingMode:         "EIM",
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cleanup()
 	rep := runProbeAgainst(t, fake)
 	if rep.Behavior.Mapping != result.MappingEIM {
 		t.Errorf("mapping=%s want EIM", rep.Behavior.Mapping)
@@ -176,15 +151,11 @@ func TestRegression_Behavior_EIM_EIF_Hairpin(t *testing.T) {
 }
 
 func TestRegression_Behavior_ADM(t *testing.T) {
-	fake, cleanup, err := testutil.StartFakeSTUN(testutil.FakeSTUNOptions{
+	fake := testutil.MustStartFakeSTUN(t, testutil.FakeSTUNOptions{
 		EmitOtherAddress:    true,
 		AcceptChangeRequest: true,
 		MappingMode:         "ADM",
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cleanup()
 	rep := runProbeAgainst(t, fake)
 	if rep.Behavior.Mapping != result.MappingADM {
 		t.Errorf("mapping=%s want ADM (notes=%q)",
@@ -193,15 +164,11 @@ func TestRegression_Behavior_ADM(t *testing.T) {
 }
 
 func TestRegression_Behavior_APDM(t *testing.T) {
-	fake, cleanup, err := testutil.StartFakeSTUN(testutil.FakeSTUNOptions{
+	fake := testutil.MustStartFakeSTUN(t, testutil.FakeSTUNOptions{
 		EmitOtherAddress:    true,
 		AcceptChangeRequest: true,
 		MappingMode:         "APDM",
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cleanup()
 	rep := runProbeAgainst(t, fake)
 	if rep.Behavior.Mapping != result.MappingAPDM {
 		t.Errorf("mapping=%s want APDM (notes=%q)",
@@ -210,15 +177,11 @@ func TestRegression_Behavior_APDM(t *testing.T) {
 }
 
 func TestRegression_Behavior_APDF_WhenChangeRequestRefused(t *testing.T) {
-	fake, cleanup, err := testutil.StartFakeSTUN(testutil.FakeSTUNOptions{
+	fake := testutil.MustStartFakeSTUN(t, testutil.FakeSTUNOptions{
 		EmitOtherAddress:    true,
 		AcceptChangeRequest: false,
 		MappingMode:         "EIM",
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cleanup()
 	rep := runProbeAgainst(t, fake)
 	if rep.Behavior.Filtering != result.FilteringAPDF {
 		t.Errorf("filtering=%s want APDF (notes=%q)",
@@ -229,15 +192,11 @@ func TestRegression_Behavior_APDF_WhenChangeRequestRefused(t *testing.T) {
 // ---------- Configuration / report shape ----------
 
 func TestReport_HasEventsAndServers(t *testing.T) {
-	fake, cleanup, err := testutil.StartFakeSTUN(testutil.FakeSTUNOptions{
+	fake := testutil.MustStartFakeSTUN(t, testutil.FakeSTUNOptions{
 		EmitOtherAddress:    true,
 		AcceptChangeRequest: true,
 		MappingMode:         "passthrough",
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cleanup()
 	rep := runProbeAgainst(t, fake)
 
 	if rep.ReportVersion != result.ReportVersion {

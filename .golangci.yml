@@ -9,7 +9,7 @@ run:
   timeout: 5m
   tests: true
   modules-download-mode: readonly
-  go: "1.25.7"
+  go: "1.25.10"
 
 linters:
   default: none

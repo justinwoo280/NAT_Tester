@@ -23,7 +23,7 @@ concurrency:
 env:
   # Pinned to the latest 1.25.x patch known to clear govulncheck against
   # the standard library. Keep in sync with go.mod's `go` directive.
-  GO_VERSION: "1.25.7"
+  GO_VERSION: "1.25.10"
 
 jobs:
   # ---------------------------------------------------------------------------

@@ -7,6 +7,7 @@ package testutil
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"net"
 	"sync"
@@ -71,6 +72,18 @@ type FakeSTUN struct {
 	closed chan struct{}
 }
 
+// ErrLoopbackUnavailable is returned by StartFakeSTUN when the host
+// cannot bind to a second loopback address (commonly the case on macOS
+// and Windows, where only 127.0.0.1 is configured by default - in
+// contrast to Linux which exposes the entire 127.0.0.0/8 block).
+//
+// Tests that depend on FakeSTUN should treat this error as a SKIP, not a
+// failure, so the same test code remains useful on developer machines
+// regardless of OS.
+var ErrLoopbackUnavailable = errors.New(
+	"testutil: secondary loopback address (127.0.0.2) not bindable; " +
+		"this platform may require `sudo ifconfig lo0 alias 127.0.0.2 up`")
+
 // StartFakeSTUN starts a FakeSTUN bound to two distinct loopback IPv4
 // addresses (127.0.0.1 and 127.0.0.2) using a SHARED port pair (portA,
 // portB) that is identical on both IPs. This shared-port arrangement is
@@ -78,7 +91,9 @@ type FakeSTUN struct {
 // so the probe can target (primaryIP:portA), (primaryIP:portB),
 // (altIP:portA) and (altIP:portB) for full Mapping-Behavior testing.
 //
-// Returns the started server and a cleanup func.
+// Returns the started server and a cleanup func. If the platform does not
+// support binding 127.0.0.2 (macOS, Windows), returns ErrLoopbackUnavailable
+// so that tests can t.Skip rather than fail.
 func StartFakeSTUN(opts FakeSTUNOptions) (*FakeSTUN, func(), error) {
 	if opts.MappingMode == "" {
 		opts.MappingMode = "passthrough"
@@ -86,6 +101,15 @@ func StartFakeSTUN(opts FakeSTUNOptions) (*FakeSTUN, func(), error) {
 
 	primaryIP := net.IPv4(127, 0, 0, 1)
 	altIP := net.IPv4(127, 0, 0, 2)
+
+	// Quick capability probe: can we bind 127.0.0.2 at all? If not, no
+	// number of port retries will help — fail fast with a typed error so
+	// callers can choose to skip.
+	probe, perr := net.ListenUDP("udp4", &net.UDPAddr{IP: altIP, Port: 0})
+	if perr != nil {
+		return nil, nil, ErrLoopbackUnavailable
+	}
+	_ = probe.Close()
 
 	pConn, apConn, aiConn, abConn, err := bindMatchedPortPair(primaryIP, altIP, 32)
 	if err != nil {

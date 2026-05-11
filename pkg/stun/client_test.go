@@ -20,16 +20,11 @@ func newSilentRecorder() *logevt.Recorder {
 }
 
 func TestClient_BindingTxAgainstFakeSTUN(t *testing.T) {
-	fake, cleanup, err := testutil.StartFakeSTUN(testutil.FakeSTUNOptions{
+	fake := testutil.MustStartFakeSTUN(t, testutil.FakeSTUNOptions{
 		EmitOtherAddress:    true,
 		AcceptChangeRequest: true,
 		MappingMode:         "passthrough",
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cleanup()
-
 	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
 	if err != nil {
 		t.Fatal(err)
@@ -105,15 +100,11 @@ func TestClient_BindingTxTimeout(t *testing.T) {
 }
 
 func TestClient_BindingTxWithChangeRequest(t *testing.T) {
-	fake, cleanup, err := testutil.StartFakeSTUN(testutil.FakeSTUNOptions{
+	fake := testutil.MustStartFakeSTUN(t, testutil.FakeSTUNOptions{
 		EmitOtherAddress:    true,
 		AcceptChangeRequest: true,
 		MappingMode:         "passthrough",
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cleanup()
 	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
 	if err != nil {
 		t.Fatal(err)

@@ -37,7 +37,7 @@ concurrency:
 
 env:
   # Keep in lock-step with .github/workflows/ci.yml.
-  GO_VERSION: "1.25.7"
+  GO_VERSION: "1.25.10"
   CYCLONEDX_GOMOD_VERSION: "v1.7.0"
 
 jobs:

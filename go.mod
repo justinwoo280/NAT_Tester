@@ -1,6 +1,6 @@
 module github.com/justinwoo280/NAT_Tester
 
-go 1.25.7
+go 1.25.10
 
 require (
 	github.com/oklog/ulid/v2 v2.1.0

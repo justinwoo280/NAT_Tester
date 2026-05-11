@@ -117,16 +117,11 @@ func TestE2E_VersionExitsZero(t *testing.T) {
 func TestE2E_ProbeJSONAgainstFakeSTUN(t *testing.T) {
 	bin := binaryPath(t)
 
-	fake, cleanup, err := testutil.StartFakeSTUN(testutil.FakeSTUNOptions{
+	fake := testutil.MustStartFakeSTUN(t, testutil.FakeSTUNOptions{
 		EmitOtherAddress:    true,
 		AcceptChangeRequest: true,
 		MappingMode:         "EIM",
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cleanup()
-
 	cfgPath, _, cfgCleanup := writeTempConfig(t, fake)
 	defer cfgCleanup()
 
