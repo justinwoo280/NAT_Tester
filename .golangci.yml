@@ -1,0 +1,72 @@
+# golangci-lint v2 configuration for NAT_Tester.
+#
+# Philosophy: enable a curated set of linters that catch real bugs and
+# security issues; keep style/cosmetic linters off so PRs are not noisy.
+
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+  modules-download-mode: readonly
+  go: "1.25.7"
+
+linters:
+  default: none
+  enable:
+    - govet           # suspicious constructs
+    - staticcheck     # bug detection + best practices
+    - errcheck        # unchecked errors
+    - ineffassign     # ineffective assignments
+    - revive          # configurable, replaces deprecated golint
+    - gosec           # security audit
+    - misspell        # English misspellings
+    - bodyclose       # http.Response.Body must be closed
+    - copyloopvar     # Go 1.22+ loopvar diagnostics
+    - prealloc        # slices that should be preallocated
+    - unconvert       # unnecessary type conversions
+    - durationcheck   # suspicious time.Duration multiplication
+
+  exclusions:
+    rules:
+      # Test files routinely call deprecated APIs to verify compat,
+      # ignore unused fields, etc.
+      - path: _test\.go
+        linters: [errcheck, gosec, revive]
+      # CLI helpers use fmt.Print intentionally; tolerate complexity.
+      - path: cmd/natprobe/main\.go
+        linters: [gocritic, gocyclo, funlen]
+    paths:
+      - bin
+      - dist
+      - testdata
+
+  settings:
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment   # too noisy for human-authored structs
+    gosec:
+      excludes:
+        - G404  # weak RNG: ULID uses math/rand by design
+        - G115  # integer overflow: bit-pack encoding in pkg/stun
+    revive:
+      severity: warning
+      rules:
+        - name: var-naming
+        - name: package-comments
+        - name: indent-error-flow
+        - name: superfluous-else
+        - name: unreachable-code
+        - name: redefines-builtin-id
+    staticcheck:
+      checks: ["all", "-ST1000"]   # disable "package comment" nag
+    misspell:
+      locale: US
+
+formatters:
+  enable: []   # we don't run formatters here; gofmt/goimports stay manual
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

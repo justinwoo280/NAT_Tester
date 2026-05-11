@@ -1,0 +1,31 @@
+# Build output
+/bin/
+/dist/
+*.exe
+*.out
+*.test
+
+# Go
+vendor/
+*.coverprofile
+coverage.*
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local config / secrets
+*.local.yaml
+*.local.yml
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+/logs/

@@ -1,0 +1,18 @@
+name: NAT_Tester CodeQL config
+
+# Restrict analysis scope to source code; exclude generated, vendored, and
+# fuzz corpus paths so noise stays low and runtime stays short.
+
+paths:
+  - cmd
+  - internal
+  - pkg
+
+paths-ignore:
+  - "**/testdata/**"      # fuzz corpus and golden files
+  - "**/vendor/**"
+  - "bin"
+  - "dist"
+
+# Use the default Go query packs plus security-extended (configured in the
+# workflow). No custom queries yet; add ./.github/codeql/queries when needed.

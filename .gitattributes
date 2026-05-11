@@ -1,0 +1,19 @@
+# Keep all text files LF; this stabilises checksums of release tarballs and
+# avoids spurious diffs across platforms.
+* text=auto eol=lf
+
+# Treat binary files as binary so they never get line-ending munged.
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.pdf   binary
+*.zip   binary
+*.tar   binary
+*.tar.gz binary
+*.tgz   binary
+
+# Linguist hints (helps GitHub categorise the repo).
+*.go    linguist-language=Go
+configs/*.yaml linguist-language=YAML

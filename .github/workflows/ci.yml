@@ -1,0 +1,146 @@
+name: CI
+
+# Triggers:
+#   - Pull requests targeting main: full quality gate.
+#   - Pushes to main: same gate, plus the test cache primes future PRs.
+#   - Manual dispatch: useful for debugging the workflow itself.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Make the workflow safe-by-default: no implicit write permissions.
+permissions:
+  contents: read
+
+# Cancel in-flight runs of the same workflow on the same ref to save CI time.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned to the latest 1.25.x patch known to clear govulncheck against
+  # the standard library. Keep in sync with go.mod's `go` directive.
+  GO_VERSION: "1.25.7"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Lint: golangci-lint aggregates govet, staticcheck, gosec, revive, errcheck
+  # and a handful of correctness/security linters tuned in .golangci.yml.
+  # ---------------------------------------------------------------------------
+  lint:
+    name: Lint (golangci-lint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          # v2.x of the linter understands Go 1.25 module declarations.
+          # The action version v8 is the first that supports linter v2.
+          version: v2.12.2
+          args: --timeout=5m
+
+  # ---------------------------------------------------------------------------
+  # Test: full suite (unit + regression + e2e) with race detector and coverage.
+  # Runs on a small platform matrix to catch OS-specific bugs (UDP loopback
+  # nuances, etc.). The fake STUN server requires multiple loopback IPs which
+  # not all platforms expose in the same way; therefore we keep the full
+  # network/regression matrix on Linux and run a build-only sanity check on
+  # macOS/Windows.
+  # ---------------------------------------------------------------------------
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Build
+        run: go build ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      # The full network-bearing suite (FakeSTUN + e2e) only runs on Linux
+      # because it relies on multiple 127.0.0.x loopback addresses being
+      # reachable, which Windows and macOS handle differently.
+      - name: Full test (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p bin
+          go build -o bin/natprobe ./cmd/natprobe
+          go test -tags=e2e -race -count=1 -coverprofile=coverage.out -covermode=atomic ./...
+
+      - name: Smoke + unit only (non-Linux)
+        if: runner.os != 'Linux'
+        run: |
+          go test -tags=smoke -count=1 -run Smoke ./...
+          go test -count=1 -short ./pkg/stun/... ./pkg/ai/... ./pkg/result/... ./pkg/logevt/... ./internal/netutil/...
+
+      - name: Upload coverage (Linux only)
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.os }}
+          path: coverage.out
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------
+  # govulncheck: scans the actual call graph for known vulnerabilities in
+  # both standard library and dependencies. We pin the toolchain to the same
+  # Go version as go.mod so stdlib vuln matching stays consistent.
+  # ---------------------------------------------------------------------------
+  govulncheck:
+    name: Vulnerability scan (govulncheck)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # for the SARIF upload below
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@latest
+
+      - name: Run govulncheck (text output)
+        run: govulncheck ./...
+
+      # Re-run with JSON output and convert to SARIF so findings show up in
+      # the GitHub Security tab. This step is allowed to soft-fail because
+      # the strict text run above already gates the job.
+      - name: Run govulncheck (SARIF for Security tab)
+        if: always()
+        continue-on-error: true
+        run: |
+          set -e
+          govulncheck -format sarif ./... > govulncheck.sarif
+
+      - name: Upload SARIF
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: govulncheck.sarif
+          category: govulncheck

@@ -1,0 +1,47 @@
+# STUN server pool used by NAT_Tester.
+#
+# Servers marked `behavior_capable: true` are KNOWN to return OTHER-ADDRESS
+# (RFC 5780) and therefore can be used for full Mapping/Filtering tests.
+# The probe will additionally auto-detect this capability at runtime, so this
+# flag is only a hint to prioritize candidates.
+#
+# Servers without OTHER-ADDRESS are still useful as the "second STUN server"
+# required for classic Symmetric NAT detection (RFC 3489).
+
+stun_servers:
+  # ===== Behavior-capable (RFC 5780) =====
+  - host: stun.voipgate.com
+    port: 3478
+    behavior_capable: true
+  - host: stun.sipnet.net
+    port: 3478
+    behavior_capable: true
+  - host: stun.sipnet.ru
+    port: 3478
+    behavior_capable: true
+  - host: stun.miwifi.com
+    port: 3478
+    behavior_capable: true
+  - host: stun.qq.com
+    port: 3478
+    behavior_capable: true
+
+  # ===== Basic Binding (auxiliary / second-STUN for Symmetric test) =====
+  - host: stun.l.google.com
+    port: 19302
+    behavior_capable: false
+  - host: stun1.l.google.com
+    port: 19302
+    behavior_capable: false
+  - host: stun.cloudflare.com
+    port: 3478
+    behavior_capable: false
+  - host: stun.nextcloud.com
+    port: 3478
+    behavior_capable: false
+  - host: stun.syncthing.net
+    port: 3478
+    behavior_capable: false
+  - host: global.stun.twilio.com
+    port: 3478
+    behavior_capable: false

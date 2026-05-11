@@ -1,0 +1,44 @@
+# Default runtime configuration for NAT_Tester.
+#
+# Resolution order:
+#   1. --config <path>
+#   2. ./configs/default.yaml
+#   3. ~/.config/nat_tester/config.yaml
+
+probe:
+  # Local UDP source port. 0 = let the OS pick an ephemeral port.
+  local_port: 0
+  # Per-packet timeout.
+  packet_timeout_ms: 500
+  # Number of retransmissions per probe step.
+  retries: 3
+  # Backoff between retries, milliseconds.
+  retry_backoff_ms: [500, 1000, 2000]
+  # Total wallclock budget for the whole probe.
+  total_timeout_ms: 30000
+  # Servers config file (relative to working dir or absolute).
+  servers_file: configs/stun-servers.yaml
+  # Probe each server serially; servers in parallel.
+  parallel_servers: true
+
+logging:
+  # text | json
+  format: text
+  # debug | info | warn | error
+  level: info
+
+ai:
+  enabled: false
+  # OpenAI-compatible endpoint base URL (no trailing slash).
+  base_url: https://api.openai.com/v1
+  # API key. Prefer setting via env var NATPROBE_AI_API_KEY.
+  api_key: ""
+  model: gpt-4o-mini
+  # Endpoint mode: "chat" (chat/completions) or "responses".
+  mode: chat
+  # Request timeout in milliseconds.
+  timeout_ms: 30000
+  # Whether to use strict JSON Schema (response_format=json_schema, strict=true).
+  # If the upstream rejects strict schema, the client will fall back to
+  # prompt-enforced JSON.
+  strict_schema: true

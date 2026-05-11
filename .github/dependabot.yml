@@ -1,0 +1,30 @@
+# Dependabot keeps Go module deps and GitHub Actions versions current.
+# Grouping reduces PR noise: minor/patch bumps land as a single weekly PR.
+
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    labels: ["deps", "go"]
+    groups:
+      go-minor-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    labels: ["deps", "ci"]
+    groups:
+      actions-minor-patch:
+        update-types: ["minor", "patch"]

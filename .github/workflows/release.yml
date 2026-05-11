@@ -1,0 +1,218 @@
+name: Release
+
+# Manually triggered. Provide the version (e.g. v0.1.0) - the workflow:
+#   1. Cross-builds the natprobe binary for 5 platforms.
+#   2. Packages each as tar.gz (or .zip on Windows).
+#   3. Generates SHA256SUMS.txt over all artifacts.
+#   4. Generates a CycloneDX SBOM with cyclonedx-gomod.
+#   5. Creates a GitHub Release at the provided tag and attaches everything.
+#
+# The tag must already exist (push it first). This is intentional: the
+# release workflow does not create tags itself, so accidental dispatch
+# cannot publish a phantom version.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing git tag to release (e.g. v0.1.0)"
+        required: true
+        type: string
+      draft:
+        description: "Create as draft release?"
+        required: false
+        default: true
+        type: boolean
+      prerelease:
+        description: "Mark as pre-release?"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false   # never cancel a publish mid-flight
+
+env:
+  # Keep in lock-step with .github/workflows/ci.yml.
+  GO_VERSION: "1.25.7"
+  CYCLONEDX_GOMOD_VERSION: "v1.7.0"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Build matrix: cross-compile from a single ubuntu runner using GOOS/GOARCH.
+  # CGO is disabled to keep binaries fully static and reproducible.
+  # ---------------------------------------------------------------------------
+  build:
+    name: Build ${{ matrix.goos }}/${{ matrix.goarch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+            ext: ""
+            archive: tar.gz
+          - goos: linux
+            goarch: arm64
+            ext: ""
+            archive: tar.gz
+          - goos: darwin
+            goarch: amd64
+            ext: ""
+            archive: tar.gz
+          - goos: darwin
+            goarch: arm64
+            ext: ""
+            archive: tar.gz
+          - goos: windows
+            goarch: amd64
+            ext: ".exe"
+            archive: zip
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Build binary
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          OUT="dist/natprobe-${{ inputs.tag }}-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}"
+          # -trimpath strips local file paths; ldflags inject version + commit.
+          go build \
+            -trimpath \
+            -ldflags="-s -w -X main.version=${{ inputs.tag }} -X main.commit=${{ github.sha }}" \
+            -o "$OUT" \
+            ./cmd/natprobe
+          ls -l "$OUT"
+
+      - name: Stage release files
+        run: |
+          set -euo pipefail
+          STAGE="natprobe-${{ inputs.tag }}-${{ matrix.goos }}-${{ matrix.goarch }}"
+          mkdir -p "stage/$STAGE"
+          cp "dist/natprobe-${{ inputs.tag }}-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}" \
+             "stage/$STAGE/natprobe${{ matrix.ext }}"
+          cp README.md LICENSE "stage/$STAGE/"
+          cp -r configs "stage/$STAGE/configs"
+
+      - name: Package archive
+        id: pkg
+        run: |
+          set -euo pipefail
+          STAGE="natprobe-${{ inputs.tag }}-${{ matrix.goos }}-${{ matrix.goarch }}"
+          cd stage
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            zip -r "../dist/${STAGE}.zip" "$STAGE"
+            echo "asset=dist/${STAGE}.zip" >> "$GITHUB_OUTPUT"
+          else
+            tar -czf "../dist/${STAGE}.tar.gz" "$STAGE"
+            echo "asset=dist/${STAGE}.tar.gz" >> "$GITHUB_OUTPUT"
+          fi
+          cd ..
+          ls -l dist/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: natprobe-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: ${{ steps.pkg.outputs.asset }}
+          if-no-files-found: error
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # 2. SBOM generation: CycloneDX, JSON form. Generated once from the
+  # source tree (it does not depend on per-platform binaries because Go
+  # dependencies are platform-uniform).
+  # ---------------------------------------------------------------------------
+  sbom:
+    name: Generate SBOM (CycloneDX)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Install cyclonedx-gomod
+        run: go install github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@${{ env.CYCLONEDX_GOMOD_VERSION }}
+
+      - name: Generate SBOM
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          # `mod` mode: SBOM of the module itself + dependencies, including
+          # the main module (-main flag). JSON output for tooling friendliness.
+          cyclonedx-gomod mod -json -licenses -output dist/sbom.cdx.json
+          echo "--- SBOM head ---"
+          head -c 1500 dist/sbom.cdx.json
+          echo
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: dist/sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 30
+
+  # ---------------------------------------------------------------------------
+  # 3. Publish: collect all artifacts, generate SHA256SUMS.txt, and create the
+  # GitHub Release attaching everything (binaries + SBOM + checksums).
+  # ---------------------------------------------------------------------------
+  publish:
+    name: Publish GitHub Release
+    needs: [build, sbom]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # required to create releases & upload assets
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: downloaded
+
+      - name: Flatten + checksum
+        id: collect
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          # Move every downloaded file into release/ at the top level.
+          find downloaded -type f -exec mv {} release/ \;
+          ls -l release/
+          ( cd release && sha256sum * | sort -k 2 > SHA256SUMS.txt )
+          echo "--- SHA256SUMS.txt ---"
+          cat release/SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
+          name: ${{ inputs.tag }}
+          draft: ${{ inputs.draft }}
+          prerelease: ${{ inputs.prerelease }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release/*
