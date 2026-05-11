@@ -96,7 +96,7 @@ jobs:
 
       - name: Upload coverage (Linux only)
         if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-${{ matrix.os }}
           path: coverage.out
